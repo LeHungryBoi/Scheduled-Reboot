@@ -44,9 +44,37 @@ Android documents this command for removing an active admin and Device Owner:
 adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver
 ```
 
-**Important limitation:** Android's `dpm remove-active-admin` shell command only accepts admin apps that declare `android:testOnly="true"`. The normal release APK does not declare that flag, so this command is expected to be rejected on the normal release. The app copies this command for reference, but it is not a guaranteed bypass.
+**Important limitation:** Android's `dpm remove-active-admin` shell command only accepts admin apps that declare `android:testOnly="true"`. The normal release APK does not declare that flag, so the command above will be rejected on the normal release.
 
-If the app opens but in-app removal fails, keep the exact error and try the command only if using a test-only build. If the normal release cannot relinquish ownership and the app cannot run, the supported universal recovery is to back up the device and perform a factory reset from Android Recovery or Settings. Android itself recommends factory reset rather than clearing Device Owner on devices containing sensitive data.
+This repository therefore publishes a separate **Device Owner recovery APK** alongside each normal release. It has the same package name and signing key, but is marked test-only specifically so Android's documented ADB removal command can remove it. It is not the APK to use day-to-day.
+
+Recovery steps:
+
+1. Download the matching `scheduled-reboot-recovery-vX.Y.Z.apk` asset from the GitHub Release.
+2. Connect the phone with USB debugging enabled.
+3. Install it over the existing app, allowing test-only install and version downgrade:
+
+   ```sh
+   adb install -r -d -t scheduled-reboot-recovery-vX.Y.Z.apk
+   ```
+
+4. Remove the Device Owner:
+
+   ```sh
+   adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver
+   ```
+
+5. Verify that Android removed the owner:
+
+   ```sh
+   adb shell dpm list-owners
+   ```
+
+6. Uninstall the app normally. If you want the regular build again, install the standard release APK after uninstalling the recovery build.
+
+The recovery APK is signed with the same public test key as the normal release. Android's test-only restriction means it must be installed through ADB with `-t`; a normal tap-to-install flow will reject it.
+
+If recovery APK installation or the documented ADB removal command also fails on a vendor-modified ROM, back up the device and use Android Recovery/Settings to factory reset. Do not delete guessed files under `/data/system`; Device Policy Manager state is spread across persistent files and manual edits can leave it inconsistent.
 
 There is no supported generic ADB command that forcibly strips Device Owner from an arbitrary production app while bypassing Android's test-only restriction. If you have root access, use a device-specific recovery procedure from your ROM maintainer rather than deleting guessed files under `/data/system`; policy storage and related state vary by Android release, and deleting the wrong files can leave Device Policy Manager inconsistent.
 
