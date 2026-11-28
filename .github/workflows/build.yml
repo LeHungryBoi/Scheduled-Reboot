@@ -107,10 +107,14 @@ jobs:
           asset_name="scheduled-reboot-$release_tag.apk"
           recovery_apk="$(find app/build/outputs/apk/recovery -maxdepth 1 -type f -name '*.apk' -print -quit)"
           recovery_asset="scheduled-reboot-recovery-$release_tag.apk"
+          release_apk="$RUNNER_TEMP/$asset_name"
+          recovery_release_apk="$RUNNER_TEMP/$recovery_asset"
+          cp "$apk" "$release_apk"
+          cp "$recovery_apk" "$recovery_release_apk"
           if gh release view "$release_tag" >/dev/null 2>&1; then
-            gh release upload "$release_tag" "$apk#$asset_name" "$recovery_apk#$recovery_asset" --clobber
+            gh release upload "$release_tag" "$release_apk" "$recovery_release_apk" --clobber
           else
-            gh release create "$release_tag" "$apk#$asset_name" "$recovery_apk#$recovery_asset" \
+            gh release create "$release_tag" "$release_apk" "$recovery_release_apk" \
               --title "Scheduled Reboot $release_tag" \
               --notes "Signed APK and test-only Device Owner recovery APK for commit $COMMIT_SHA." \
               --target "$COMMIT_SHA"
