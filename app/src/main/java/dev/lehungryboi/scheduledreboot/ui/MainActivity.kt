@@ -1,0 +1,275 @@
+package dev.lehungryboi.scheduledreboot.ui
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.TimePicker
+import android.widget.Toast
+import dev.lehungryboi.scheduledreboot.data.ScheduleStore
+import dev.lehungryboi.scheduledreboot.model.ScheduleConfig
+import dev.lehungryboi.scheduledreboot.model.SchedulerMode
+import dev.lehungryboi.scheduledreboot.root.RootCommandRunner
+import dev.lehungryboi.scheduledreboot.schedule.RebootScheduler
+import dev.lehungryboi.scheduledreboot.schedule.ScheduleResult
+import java.text.DateFormat
+import java.util.Date
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private lateinit var enabledSwitch: Switch
+    private lateinit var timePicker: TimePicker
+    private lateinit var modeGroup: RadioGroup
+    private lateinit var dayChecks: Map<Int, CheckBox>
+    private lateinit var statusText: TextView
+    private val rootExecutor = Executors.newSingleThreadExecutor()
+    private val radioIds = SchedulerMode.entries.associateWith { View.generateViewId() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        loadUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::statusText.isInitialized) return
+
+        val config = ScheduleStore.load(this)
+        if (config.enabled &&
+            config.mode == SchedulerMode.EXACT &&
+            hasExactAlarmAccess() &&
+            ScheduleStore.nextRunAt(this) == 0L
+        ) {
+            RebootScheduler.schedule(this, config)
+        }
+        refreshStatus()
+    }
+
+    private fun buildUi() {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(28))
+        }
+        scroll.addView(content)
+        setContentView(scroll)
+
+        addText(content, "Scheduled Reboot", 26f, true)
+        addText(
+            content,
+            "安排 rooted Android 裝置在指定的星期與時間自動重新啟動。請先在 Root 管理器授權本 app。",
+            15f
+        )
+
+        enabledSwitch = Switch(this).apply {
+            text = "啟用自動重開機"
+            textSize = 17f
+        }
+        content.addView(enabledSwitch, matchWrap())
+
+        addSectionTitle(content, "重開機時間")
+        timePicker = TimePicker(this).apply { setIs24HourView(true) }
+        content.addView(timePicker, matchWrap())
+
+        addSectionTitle(content, "星期")
+        val dayNames = listOf(
+            1 to "週一", 2 to "週二", 3 to "週三", 4 to "週四",
+            5 to "週五", 6 to "週六", 7 to "週日"
+        )
+        val checks = linkedMapOf<Int, CheckBox>()
+        dayNames.chunked(4).forEach { rowDays ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowDays.forEach { (day, label) ->
+                val check = CheckBox(this).apply {
+                    text = label
+                    isChecked = true
+                    textSize = 14f
+                }
+                checks[day] = check
+                row.addView(check, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+            content.addView(row, matchWrap())
+        }
+        dayChecks = checks
+
+        addSectionTitle(content, "排程方式")
+        val modeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        modeGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        SchedulerMode.entries.forEach { mode ->
+            val radio = RadioButton(this).apply {
+                id = radioIds.getValue(mode)
+                text = mode.title
+                textSize = 16f
+                setPadding(0, dp(6), 0, dp(2))
+            }
+            modeGroup.addView(radio, matchWrap())
+            val description = TextView(this).apply {
+                text = mode.description
+                textSize = 13f
+                setPadding(dp(34), 0, 0, dp(8))
+            }
+            modeSection.addView(description, matchWrap())
+        }
+        modeSection.addView(modeGroup, 0, matchWrap())
+        content.addView(modeSection, matchWrap())
+
+        addSectionTitle(content, "狀態")
+        statusText = addText(content, "尚未排程", 14f)
+
+        content.addView(Button(this).apply {
+            text = "儲存排程"
+            setOnClickListener { saveSchedule() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
+            text = "測試 Root 授權"
+            setOnClickListener { testRoot() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
+            text = "複製手動重開機指令"
+            setOnClickListener { copyRebootCommand() }
+        }, matchWrap())
+
+        addText(
+            content,
+            "手動指令：su -c reboot。平常不需要開終端機；排程到期時 app 會呼叫 Root 管理器執行。",
+            12f
+        )
+    }
+
+    private fun loadUi() {
+        val config = ScheduleStore.load(this)
+        enabledSwitch.isChecked = config.enabled
+        timePicker.hour = config.hour
+        timePicker.minute = config.minute
+        dayChecks.forEach { (day, check) -> check.isChecked = day in config.weekdays }
+        modeGroup.check(radioIds.getValue(config.mode))
+        refreshStatus()
+    }
+
+    private fun saveSchedule() {
+        val selectedDays = dayChecks.filterValues { it.isChecked }.keys
+        if (enabledSwitch.isChecked && selectedDays.isEmpty()) {
+            Toast.makeText(this, "至少選擇一個星期", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val selectedMode = radioIds.entries.firstOrNull { (_, id) ->
+            id == modeGroup.checkedRadioButtonId
+        }?.key ?: SchedulerMode.EXACT
+
+        val config = ScheduleConfig(
+            enabled = enabledSwitch.isChecked,
+            hour = timePicker.hour,
+            minute = timePicker.minute,
+            weekdays = selectedDays,
+            mode = selectedMode
+        )
+        ScheduleStore.save(this, config)
+
+        when (RebootScheduler.schedule(this, config)) {
+            ScheduleResult.EXACT_PERMISSION_REQUIRED -> {
+                statusText.text = "需要「鬧鐘與提醒」特殊存取權，接著會開啟 Android 設定。"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                        .setData(Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                }
+            }
+            ScheduleResult.SCHEDULED -> refreshStatus()
+            ScheduleResult.DISABLED -> statusText.text = "排程已停用"
+            ScheduleResult.NO_DAYS_SELECTED -> statusText.text = "請至少選擇一個星期"
+        }
+    }
+
+    private fun testRoot() {
+        statusText.text = "正在向 Root 管理器要求授權…"
+        rootExecutor.execute {
+            val result = RootCommandRunner.checkRoot()
+            runOnUiThread {
+                statusText.text = if (result.success) {
+                    "Root 已授權：${result.output}"
+                } else {
+                    "Root 測試失敗：${result.output}"
+                }
+                Toast.makeText(
+                    this,
+                    if (result.success) "Root OK" else "Root 未授權或指令失敗",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun copyRebootCommand() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Root reboot command", "su -c reboot"))
+        Toast.makeText(this, "已複製 su -c reboot", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshStatus() {
+        val config = ScheduleStore.load(this)
+        if (!config.enabled) {
+            statusText.text = "目前未啟用排程"
+            return
+        }
+        if (config.mode == SchedulerMode.EXACT && !hasExactAlarmAccess()) {
+            statusText.text = "尚未授予「鬧鐘與提醒」特殊存取權"
+            return
+        }
+        val next = ScheduleStore.nextRunAt(this)
+        val nextText = if (next > 0L) DateFormat.getDateTimeInstance().format(Date(next)) else "尚未建立"
+        val detail = ScheduleStore.status(this)
+        statusText.text = "下一次：$nextText\n方式：${config.mode.title}\n$detail"
+    }
+
+    private fun hasExactAlarmAccess(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val manager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+        return manager.canScheduleExactAlarms()
+    }
+
+    private fun addSectionTitle(parent: LinearLayout, text: String) {
+        addText(parent, text, 18f, true).setPadding(0, dp(18), 0, dp(6))
+    }
+
+    private fun addText(
+        parent: LinearLayout,
+        text: String,
+        size: Float,
+        bold: Boolean = false
+    ): TextView {
+        val view = TextView(this).apply {
+            this.text = text
+            textSize = size
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        parent.addView(view, matchWrap())
+        return view
+    }
+
+    private fun matchWrap() =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
