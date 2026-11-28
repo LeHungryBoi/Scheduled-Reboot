@@ -36,12 +36,26 @@ jobs:
         run: gradle assembleDebug -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
       - name: Upload debug APK artifact
+        id: upload_debug_apk
         uses: actions/upload-artifact@v7.0.2
         with:
           name: scheduled-reboot-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Add APK download link to build summary
+        env:
+          APK_ARTIFACT_URL: ${{ steps.upload_debug_apk.outputs.artifact-url }}
+          APK_ARTIFACT_ID: ${{ steps.upload_debug_apk.outputs.artifact-id }}
+        run: |
+          {
+            echo "## Debug APK download"
+            echo
+            echo "[**Download debug APK**]($APK_ARTIFACT_URL)"
+            echo
+            echo "Artifact ID: $APK_ARTIFACT_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Detect release signing secrets
         id: signing
