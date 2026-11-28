@@ -72,6 +72,14 @@ jobs:
           ANDROID_KEY_PASSWORD: scheduled-reboot-test
         run: gradle assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
+      - name: Build signed Device Owner recovery APK
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          ANDROID_KEYSTORE_PASSWORD: scheduled-reboot-test
+          ANDROID_KEY_ALIAS: scheduled-reboot-test
+          ANDROID_KEY_PASSWORD: scheduled-reboot-test
+        run: gradle assembleRecovery -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+
       - name: Verify release APK signature
         if: github.ref_name == github.event.repository.default_branch
         run: |
@@ -82,6 +90,9 @@ jobs:
           apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$apksigner"
           "$apksigner" verify --verbose "$apk"
+          recovery_apk="$(find app/build/outputs/apk/recovery -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$recovery_apk"
+          "$apksigner" verify --verbose "$recovery_apk"
 
       - name: Publish signed GitHub Release
         if: github.ref_name == github.event.repository.default_branch
@@ -94,17 +105,21 @@ jobs:
           apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           release_tag="v1.0.$RUN_NUMBER"
           asset_name="scheduled-reboot-$release_tag.apk"
+          recovery_apk="$(find app/build/outputs/apk/recovery -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          recovery_asset="scheduled-reboot-recovery-$release_tag.apk"
           if gh release view "$release_tag" >/dev/null 2>&1; then
-            gh release upload "$release_tag" "$apk#$asset_name" --clobber
+            gh release upload "$release_tag" "$apk#$asset_name" "$recovery_apk#$recovery_asset" --clobber
           else
-            gh release create "$release_tag" "$apk#$asset_name" \
+            gh release create "$release_tag" "$apk#$asset_name" "$recovery_apk#$recovery_asset" \
               --title "Scheduled Reboot $release_tag" \
-              --notes "Signed APK for commit $COMMIT_SHA." \
+              --notes "Signed APK and test-only Device Owner recovery APK for commit $COMMIT_SHA." \
               --target "$COMMIT_SHA"
           fi
           {
             echo "## Signed APK release"
             echo
             echo "[Download $asset_name](https://github.com/$GH_REPO/releases/download/$release_tag/$asset_name)"
+            echo
+            echo "[Download Device Owner recovery APK](https://github.com/$GH_REPO/releases/download/$release_tag/$recovery_asset)"
           } >> "$GITHUB_STEP_SUMMARY"
 
