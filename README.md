@@ -14,7 +14,7 @@ The schedule can use Exact Alarm, Inexact Alarm, or WorkManager. See [docs/SCHED
 
 If in-app removal fails or the app cannot be opened, each GitHub Release includes a separate `scheduled-reboot-recovery-vX.Y.Z.apk`. This is a test-only recovery build signed with the same key and package name as the normal APK. It is intended only to let Android's ADB `remove-active-admin` command remove the Device Owner:
 
-1. Download the matching recovery APK from the [latest release](https://github.com/LeHungryBoi/Scheduled-Reboot/releases/latest).
+1. Download the recovery APK from the Assets section of the [latest release](https://github.com/LeHungryBoi/Scheduled-Reboot/releases/latest). New releases use the name `scheduled-reboot-recovery-vX.Y.Z.apk`; older releases may show it as `app-recovery.apk`.
 2. Rename it to `scheduled-reboot-recovery.apk` and place it in the computer's ADB working directory.
 3. Install the recovery build:
 
