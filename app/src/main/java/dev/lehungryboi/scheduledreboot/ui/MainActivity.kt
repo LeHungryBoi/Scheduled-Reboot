@@ -324,7 +324,7 @@ class MainActivity : Activity() {
         addText(content, "2. App 無法解除時：使用 Recovery APK", 17f, true)
         addText(
             content,
-            "在電腦開啟最新 GitHub Release，下載 scheduled-reboot-recovery-vX.Y.Z.apk。Recovery APK 與一般版使用相同套件名稱及簽章，但額外標記為 testOnly，讓 Android 的 ADB 管理指令可以移除它。它只作救援用途，不要拿來日常使用。",
+            "在電腦開啟最新 GitHub Release 的 Assets 區，下載檔名含 recovery 的 APK（新版本會叫 scheduled-reboot-recovery-vX.Y.Z.apk；較舊版本可能顯示 app-recovery.apk）。Recovery APK 與一般版使用相同套件名稱及簽章，但額外標記為 testOnly，讓 Android 的 ADB 管理指令可以移除它。它只作救援用途，不要拿來日常使用。",
             14f
         )
         content.addView(Button(this).apply {
