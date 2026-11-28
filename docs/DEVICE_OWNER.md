@@ -50,7 +50,7 @@ This repository therefore publishes a separate **Device Owner recovery APK** alo
 
 Recovery steps:
 
-1. Download the matching `scheduled-reboot-recovery-vX.Y.Z.apk` asset from the GitHub Release.
+1. Download the recovery APK from the Assets section of the GitHub Release. New releases use `scheduled-reboot-recovery-vX.Y.Z.apk`; older releases may show the asset as `app-recovery.apk`.
 2. Rename it to `scheduled-reboot-recovery.apk` and place it in the computer's current ADB working directory. Connect the phone with USB debugging enabled.
 3. Install it over the existing app, allowing test-only install and version downgrade:
 
