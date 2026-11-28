@@ -1,6 +1,7 @@
 package dev.lehungryboi.scheduledreboot.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -143,6 +144,16 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         content.addView(Button(this).apply {
+            text = "解除 Device Owner（可恢復一般解除安裝）"
+            setOnClickListener { confirmRemoveDeviceOwner() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
+            text = "複製 ADB 強制解除指令"
+            setOnClickListener { copyRemoveDeviceOwnerCommand() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
             text = "複製 Device Owner ADB 啟用指令"
             setOnClickListener { copyDeviceOwnerCommand() }
         }, matchWrap())
@@ -271,6 +282,50 @@ class MainActivity : Activity() {
         }
         statusText.text = message
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun confirmRemoveDeviceOwner() {
+        if (!DeviceOwnerRebootRunner.isDeviceOwner(this)) {
+            Toast.makeText(this, "目前不是 Device Owner，無需解除", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("解除 Device Owner？")
+            .setMessage(
+                "這會移除 Scheduled Reboot 的裝置管理者身分，並停用目前排程。完成後即可像一般 App 一樣解除安裝。此操作無法直接復原；若要再次啟用，必須重新透過 ADB 設定。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("解除管理者") { _, _ -> removeDeviceOwner() }
+            .show()
+    }
+
+    private fun removeDeviceOwner() {
+        val config = ScheduleStore.load(this).copy(
+            enabled = false,
+            rebootMethod = RebootMethod.ROOT
+        )
+        ScheduleStore.save(this, config)
+        RebootScheduler.schedule(this, config)
+        enabledSwitch.isChecked = false
+        rebootMethodGroup.check(rebootMethodRadioIds.getValue(RebootMethod.ROOT))
+        rebootMethodDescriptionText.text = RebootMethod.ROOT.description
+
+        val result = DeviceOwnerRebootRunner.removeDeviceOwner(this)
+        statusText.text = result
+        Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+        refreshStatus()
+    }
+
+    private fun copyRemoveDeviceOwnerCommand() {
+        val command = "adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver"
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Remove Device Owner command", command))
+        Toast.makeText(
+            this,
+            "已複製 ADB 指令。一般正式版可能因未宣告 android:testOnly 而被 Android 拒絕，請先看解除說明。",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun copyDeviceOwnerCommand() {
