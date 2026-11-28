@@ -1,21 +1,16 @@
 # Release signing and Obtainium
 
-Android updates require the same signing certificate as the installed app. Changing the key means the next APK cannot update the existing installation in place.
+This repository currently uses a **public, disposable test signing key** so releases can be installed through Obtainium without configuring GitHub Actions secrets.
 
-Generate a key on a trusted local machine and back up the original keystore securely. Do not commit the key or its passwords.
+- Keystore: `signing/scheduled-reboot-test.jks`
+- Alias: `scheduled-reboot-test`
+- Store/key password: `scheduled-reboot-test`
+- Certificate SHA-256: `AD:93:A6:8D:CF:5E:95:A3:62:3A:30:85:B4:3E:18:35:CF:DC:0E:D6:EC:62:6B:C9:C9:1E:FD:01:1B:D1:32:7F`
 
-```bash
-keytool -genkeypair -v -keystore scheduled-reboot-release.jks -alias scheduled-reboot -keyalg RSA -keysize 4096 -validity 10000
-base64 -w 0 scheduled-reboot-release.jks
-```
+The private key is intentionally committed to this public repository. Anyone can extract it and sign an APK that appears to come from this test build. Do not use this signing identity for an app that protects sensitive data or for a production Play Store release.
 
-Add these repository Actions secrets:
+**Important:** Keep this exact keystore unchanged. Android requires updates to use the same signing certificate. If the key is replaced, Obtainium cannot update the existing installation; uninstalling and reinstalling will be required.
 
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
+The default-branch GitHub Actions workflow builds and publishes a signed APK release automatically. Version codes increase with the GitHub Actions run number.
 
-The workflow uploads debug APKs as build artifacts. It publishes a GitHub Release only after all four signing secrets are configured. Release APKs use monotonically increasing version codes and version names based on the Actions run number.
-
-Use the repository's Releases page as the Obtainium source. Keep the keystore and passwords backed up; never rotate the key casually.
+For a future production release, replace this arrangement with a private keystore and GitHub Actions secrets before distributing a production app.
