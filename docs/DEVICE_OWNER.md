@@ -1,6 +1,6 @@
-# Device Owner setup (no root)
+# Device Owner setup and removal (no root)
 
-Device Owner mode reboots through Android's public `DevicePolicyManager.reboot()` API. Android permits this call for the device-owner app; an ordinary installed app cannot use it just by requesting a normal runtime permission.
+Device Owner mode reboots through Android's `DevicePolicyManager.reboot()` API. Android permits this call for the device-owner app; an ordinary installed app cannot use it just by requesting a normal runtime permission.
 
 ## Requirements
 
@@ -17,27 +17,38 @@ Google's fully-managed-device test procedure requires that there be no other use
 1. Install the release APK on the phone.
 2. Enable Developer options and USB debugging.
 3. Connect the phone to the computer and accept its debugging authorization prompt.
-4. Confirm ADB sees the device:
-
-   ```sh
-   adb devices
-   ```
-
+4. Confirm ADB sees the device with `adb devices`.
 5. Run this command from the computer:
 
    ```sh
    adb shell dpm set-device-owner dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver
    ```
 
-6. Open Scheduled Reboot and tap **Check Device Owner Status**. Select **Device Owner** under reboot execution method, then save the schedule.
+6. Open Scheduled Reboot, check Device Owner status, select **Device Owner**, and save the schedule.
 
-The app's UI can copy the ADB command for convenience. The command is run on the computer, not in the phone's terminal.
+The command is run on the computer, not in the phone's terminal.
 
-## Important removal warning
+## Remove Device Owner from inside the app
 
-Device Owner is a device-management role, not a normal permission toggle. While this app is Device Owner, Android restricts ordinary uninstall/deactivation. The documented ADB `dpm remove-active-admin` command requires the app to declare `android:testOnly`; this release intentionally does not declare that flag. Do not provision this release as Device Owner on a device you cannot afford to factory-reset or otherwise re-provision. This app does not currently provide an in-app Device Owner removal flow.
+The main screen includes **解除 Device Owner** (Remove Device Owner). Open the app, tap it, and confirm the warning. The app disables and cancels its reboot schedule, calls Android's `DevicePolicyManager.clearDeviceOwnerApp()` to relinquish its own Device Owner role, then calls `removeActiveAdmin()` to remove the now-ordinary active-admin component.
 
-Device Owner mode is intended for controlled devices where the administrator accepts that management lifecycle. Use Root mode if you need an easy way to remove the app later.
+`clearDeviceOwnerApp()` is deprecated and Android documents it as intended for testing. It remains the public self-removal API available to the current owner. Android warns that clearing ownership only best-effort clears policies. This app does not set restrictive device policies of its own. Active-admin removal can complete asynchronously.
+
+After successful removal, Android should allow normal uninstall. To use Device Owner again, provision it again through ADB.
+
+## ADB recovery if the app cannot remove itself
+
+Android documents this command for removing an active admin and Device Owner:
+
+```sh
+adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver
+```
+
+**Important limitation:** Android's `dpm remove-active-admin` shell command only accepts admin apps that declare `android:testOnly="true"`. The normal release APK does not declare that flag, so this command is expected to be rejected on the normal release. The app copies this command for reference, but it is not a guaranteed bypass.
+
+If the app opens but in-app removal fails, keep the exact error and try the command only if using a test-only build. If the normal release cannot relinquish ownership and the app cannot run, the supported universal recovery is to back up the device and perform a factory reset from Android Recovery or Settings. Android itself recommends factory reset rather than clearing Device Owner on devices containing sensitive data.
+
+There is no supported generic ADB command that forcibly strips Device Owner from an arbitrary production app while bypassing Android's test-only restriction. If you have root access, use a device-specific recovery procedure from your ROM maintainer rather than deleting guessed files under `/data/system`; policy storage and related state vary by Android release, and deleting the wrong files can leave Device Policy Manager inconsistent.
 
 ## What the app does with Device Owner
 
