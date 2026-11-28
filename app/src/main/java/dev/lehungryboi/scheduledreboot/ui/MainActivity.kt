@@ -154,6 +154,11 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         content.addView(Button(this).apply {
+            text = "Device Owner 解除／救援說明"
+            setOnClickListener { showDeviceOwnerRecoveryHelp() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
             text = "複製 Device Owner ADB 啟用指令"
             setOnClickListener { copyDeviceOwnerCommand() }
         }, matchWrap())
@@ -293,11 +298,129 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("解除 Device Owner？")
             .setMessage(
-                "這會移除 Scheduled Reboot 的裝置管理者身分，並停用目前排程。完成後即可像一般 App 一樣解除安裝。此操作無法直接復原；若要再次啟用，必須重新透過 ADB 設定。"
+                "這會停用排程並嘗試移除 Scheduled Reboot 的 Device Owner 身分。成功後即可像一般 App 一樣解除安裝。此操作無法直接復原；若要再次啟用，必須重新透過 ADB 設定。若解除失敗，可以查看救援步驟並使用專用 Recovery APK。"
             )
             .setNegativeButton("取消", null)
+            .setNeutralButton("查看救援說明") { _, _ -> showDeviceOwnerRecoveryHelp() }
             .setPositiveButton("解除管理者") { _, _ -> removeDeviceOwner() }
             .show()
+    }
+
+    private fun showDeviceOwnerRecoveryHelp() {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(16))
+        }
+        scroll.addView(content)
+
+        addText(content, "1. 先試 App 內解除", 17f, true)
+        addText(
+            content,
+            "回到主畫面，點「解除 Device Owner」並確認。App 會先停用排程，再呼叫 Android API 解除自己的管理者身分。成功後即可正常解除安裝。",
+            14f
+        )
+
+        addText(content, "2. App 無法解除時：使用 Recovery APK", 17f, true)
+        addText(
+            content,
+            "在電腦開啟最新 GitHub Release，下載 scheduled-reboot-recovery-vX.Y.Z.apk。Recovery APK 與一般版使用相同套件名稱及簽章，但額外標記為 testOnly，讓 Android 的 ADB 管理指令可以移除它。它只作救援用途，不要拿來日常使用。",
+            14f
+        )
+        content.addView(Button(this).apply {
+            text = "開啟最新 Recovery APK 下載頁"
+            setOnClickListener {
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/LeHungryBoi/Scheduled-Reboot/releases/latest")
+                    )
+                )
+            }
+        }, matchWrap())
+
+        addText(
+            content,
+            "將下載的 APK 改名為 scheduled-reboot-recovery.apk，放到電腦目前的 ADB 工作資料夾，接著依序執行：",
+            14f
+        )
+        addHelpCommand(content, "安裝 Recovery APK（-t 允許安裝 testOnly APK）")
+        content.addView(Button(this).apply {
+            text = "複製 Recovery APK 安裝指令"
+            setOnClickListener {
+                copyTextToClipboard(
+                    "adb install -r -d -t scheduled-reboot-recovery.apk",
+                    "已複製 Recovery APK 安裝指令"
+                )
+            }
+        }, matchWrap())
+
+        addHelpCommand(content, "移除 Device Owner")
+        content.addView(Button(this).apply {
+            text = "複製 Device Owner 解除指令"
+            setOnClickListener { copyRemoveDeviceOwnerCommand() }
+        }, matchWrap())
+
+        addHelpCommand(content, "確認 Device Owner 已移除")
+        content.addView(Button(this).apply {
+            text = "複製狀態確認指令"
+            setOnClickListener {
+                copyTextToClipboard("adb shell dpm list-owners", "已複製狀態確認指令")
+            }
+        }, matchWrap())
+
+        addText(
+            content,
+            "確認輸出中已沒有 Scheduled Reboot 後，可在手機設定中解除安裝，或執行 adb uninstall dev.lehungryboi.scheduledreboot。",
+            14f
+        )
+        content.addView(Button(this).apply {
+            text = "複製 ADB 解除安裝指令"
+            setOnClickListener {
+                copyTextToClipboard(
+                    "adb uninstall dev.lehungryboi.scheduledreboot",
+                    "已複製 ADB 解除安裝指令"
+                )
+            }
+        }, matchWrap())
+
+        addText(content, "重要限制", 17f, true)
+        addText(
+            content,
+            "一般正式版沒有 android:testOnly 標記，所以直接對一般版執行 dpm remove-active-admin 會被 Android 拒絕。必須先安裝 Recovery APK，再執行解除指令。若 Recovery APK 也無法安裝或 ROM 拒絕解除，Android 沒有通用且受支援的 ADB 強制移除方式；最後手段是備份資料後恢復原廠設定。不要自行刪除 /data/system 裡猜測的檔案。",
+            14f
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("Device Owner 解除與救援")
+            .setView(scroll)
+            .setPositiveButton("關閉", null)
+            .show()
+    }
+
+    private fun addHelpCommand(parent: LinearLayout, caption: String) {
+        addText(parent, caption, 13f, true)
+        val command = when (caption) {
+            "安裝 Recovery APK（-t 允許安裝 testOnly APK）" ->
+                "adb install -r -d -t scheduled-reboot-recovery.apk"
+            "移除 Device Owner" ->
+                "adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver"
+            else -> "adb shell dpm list-owners"
+        }
+        val view = TextView(this).apply {
+            text = command
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        parent.addView(view, matchWrap())
+    }
+
+    private fun copyTextToClipboard(text: String, toast: String) {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Scheduled Reboot", text))
+        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
     }
 
     private fun removeDeviceOwner() {
@@ -319,13 +442,7 @@ class MainActivity : Activity() {
 
     private fun copyRemoveDeviceOwnerCommand() {
         val command = "adb shell dpm remove-active-admin --user 0 dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver"
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Remove Device Owner command", command))
-        Toast.makeText(
-            this,
-            "已複製 ADB 指令。一般正式版可能因未宣告 android:testOnly 而被 Android 拒絕，請先看解除說明。",
-            Toast.LENGTH_LONG
-        ).show()
+        copyTextToClipboard(command, "已複製解除指令。請先安裝 testOnly Recovery APK，再執行此指令。")
     }
 
     private fun copyDeviceOwnerCommand() {
