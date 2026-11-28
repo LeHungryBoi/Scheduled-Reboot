@@ -30,7 +30,7 @@ The command is run on the computer, not in the phone's terminal.
 
 ## Remove Device Owner from inside the app
 
-The main screen includes **解除 Device Owner** (Remove Device Owner). Open the app, tap it, and confirm the warning. The app disables and cancels its reboot schedule, calls Android's `DevicePolicyManager.clearDeviceOwnerApp()` to relinquish its own Device Owner role, then calls `removeActiveAdmin()` to remove the now-ordinary active-admin component.
+The main screen includes **解除 Device Owner** (Remove Device Owner) and a persistent **Device Owner 解除／救援說明** help button. The confirmation dialog also includes a **查看救援說明** action, so the instructions are available both before and after attempting removal. Open the app, tap Remove Device Owner, and confirm the warning. The app disables and cancels its reboot schedule, calls Android's `DevicePolicyManager.clearDeviceOwnerApp()` to relinquish its own Device Owner role, then calls `removeActiveAdmin()` to remove the now-ordinary active-admin component.
 
 `clearDeviceOwnerApp()` is deprecated and Android documents it as intended for testing. It remains the public self-removal API available to the current owner. Android warns that clearing ownership only best-effort clears policies. This app does not set restrictive device policies of its own. Active-admin removal can complete asynchronously.
 
@@ -51,7 +51,7 @@ This repository therefore publishes a separate **Device Owner recovery APK** alo
 Recovery steps:
 
 1. Download the matching `scheduled-reboot-recovery-vX.Y.Z.apk` asset from the GitHub Release.
-2. Connect the phone with USB debugging enabled.
+2. Rename it to `scheduled-reboot-recovery.apk` and place it in the computer's current ADB working directory. Connect the phone with USB debugging enabled.
 3. Install it over the existing app, allowing test-only install and version downgrade:
 
    ```sh
