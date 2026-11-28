@@ -24,9 +24,9 @@ android {
         create("release") {
             if (!releaseKeyPath.isNullOrBlank()) {
                 storeFile = file(releaseKeyPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "scheduled-reboot-test"
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "scheduled-reboot-test"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "scheduled-reboot-test"
             }
         }
     }
