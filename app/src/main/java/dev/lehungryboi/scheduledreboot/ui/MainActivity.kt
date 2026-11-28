@@ -21,8 +21,10 @@ import android.widget.TextView
 import android.widget.TimePicker
 import android.widget.Toast
 import dev.lehungryboi.scheduledreboot.data.ScheduleStore
+import dev.lehungryboi.scheduledreboot.model.RebootMethod
 import dev.lehungryboi.scheduledreboot.model.ScheduleConfig
 import dev.lehungryboi.scheduledreboot.model.SchedulerMode
+import dev.lehungryboi.scheduledreboot.root.DeviceOwnerRebootRunner
 import dev.lehungryboi.scheduledreboot.root.RootCommandRunner
 import dev.lehungryboi.scheduledreboot.schedule.RebootScheduler
 import dev.lehungryboi.scheduledreboot.schedule.ScheduleResult
@@ -33,12 +35,15 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var enabledSwitch: Switch
     private lateinit var timePicker: TimePicker
+    private lateinit var rebootMethodGroup: RadioGroup
+    private lateinit var rebootMethodDescriptionText: TextView
     private lateinit var modeGroup: RadioGroup
     private lateinit var modeDescriptionText: TextView
     private lateinit var dayChecks: Map<Int, CheckBox>
     private lateinit var statusText: TextView
     private val rootExecutor = Executors.newSingleThreadExecutor()
     private val radioIds = SchedulerMode.entries.associateWith { View.generateViewId() }
+    private val rebootMethodRadioIds = RebootMethod.entries.associateWith { View.generateViewId() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,7 +78,7 @@ class MainActivity : Activity() {
         addText(content, "Scheduled Reboot", 26f, true)
         addText(
             content,
-            "安排 rooted Android 裝置在指定的星期與時間自動重新啟動。請先在 Root 管理器授權本 app。",
+            "安排 Android 裝置在指定的星期與時間自動重新啟動。可使用 Root，或先透過 ADB 設定 Device Owner 來免 Root 執行。",
             15f
         )
 
@@ -108,6 +113,46 @@ class MainActivity : Activity() {
         }
         dayChecks = checks
 
+        addSectionTitle(content, "重開機執行權限")
+        rebootMethodGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        RebootMethod.entries.forEach { method ->
+            val radio = RadioButton(this).apply {
+                id = rebootMethodRadioIds.getValue(method)
+                text = method.title
+                textSize = 16f
+                setPadding(0, dp(6), 0, dp(2))
+            }
+            rebootMethodGroup.addView(radio, matchWrap())
+        }
+        content.addView(rebootMethodGroup, matchWrap())
+        rebootMethodDescriptionText = addText(content, "", 13f)
+        rebootMethodGroup.setOnCheckedChangeListener { _, checkedId ->
+            val selected = rebootMethodRadioIds.entries.firstOrNull { it.value == checkedId }?.key
+            rebootMethodDescriptionText.text = selected?.description.orEmpty()
+            refreshStatus()
+        }
+
+        content.addView(Button(this).apply {
+            text = "測試 Root 授權"
+            setOnClickListener { testRoot() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
+            text = "檢查 Device Owner 狀態"
+            setOnClickListener { checkDeviceOwner() }
+        }, matchWrap())
+
+        content.addView(Button(this).apply {
+            text = "複製 Device Owner ADB 啟用指令"
+            setOnClickListener { copyDeviceOwnerCommand() }
+        }, matchWrap())
+
+        addText(
+            content,
+            "Device Owner 是 Android 的裝置管理者身分，不是一般權限開關。設定前請閱讀 README 的注意事項；設為 Device Owner 後，Android 會限制一般解除安裝與停用操作。",
+            12f
+        )
+
         addSectionTitle(content, "排程方式")
         modeGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         SchedulerMode.entries.forEach { mode ->
@@ -135,18 +180,13 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         content.addView(Button(this).apply {
-            text = "測試 Root 授權"
-            setOnClickListener { testRoot() }
-        }, matchWrap())
-
-        content.addView(Button(this).apply {
-            text = "複製手動重開機指令"
+            text = "複製手動 Root 重開機指令"
             setOnClickListener { copyRebootCommand() }
         }, matchWrap())
 
         addText(
             content,
-            "手動指令：su -c reboot。平常不需要開終端機；排程到期時 app 會呼叫 Root 管理器執行。",
+            "Root 手動指令：su -c reboot。Device Owner 模式不需要這個指令。",
             12f
         )
     }
@@ -157,6 +197,8 @@ class MainActivity : Activity() {
         timePicker.hour = config.hour
         timePicker.minute = config.minute
         dayChecks.forEach { (day, check) -> check.isChecked = day in config.weekdays }
+        rebootMethodGroup.check(rebootMethodRadioIds.getValue(config.rebootMethod))
+        rebootMethodDescriptionText.text = config.rebootMethod.description
         modeGroup.check(radioIds.getValue(config.mode))
         modeDescriptionText.text = config.mode.description
         refreshStatus()
@@ -172,13 +214,17 @@ class MainActivity : Activity() {
         val selectedMode = radioIds.entries.firstOrNull { (_, id) ->
             id == modeGroup.checkedRadioButtonId
         }?.key ?: SchedulerMode.EXACT
+        val selectedRebootMethod = rebootMethodRadioIds.entries.firstOrNull { (_, id) ->
+            id == rebootMethodGroup.checkedRadioButtonId
+        }?.key ?: RebootMethod.ROOT
 
         val config = ScheduleConfig(
             enabled = enabledSwitch.isChecked,
             hour = timePicker.hour,
             minute = timePicker.minute,
             weekdays = selectedDays,
-            mode = selectedMode
+            mode = selectedMode,
+            rebootMethod = selectedRebootMethod
         )
         ScheduleStore.save(this, config)
 
@@ -216,6 +262,24 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun checkDeviceOwner() {
+        val isOwner = DeviceOwnerRebootRunner.isDeviceOwner(this)
+        val message = if (isOwner) {
+            "Device Owner 已啟用，可以使用免 Root 重開機。"
+        } else {
+            "目前不是 Device Owner。請在電腦完成 ADB 設定後再選用此模式。"
+        }
+        statusText.text = message
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun copyDeviceOwnerCommand() {
+        val command = "adb shell dpm set-device-owner dev.lehungryboi.scheduledreboot/.receiver.ScheduledRebootAdminReceiver"
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Device Owner setup command", command))
+        Toast.makeText(this, "已複製 ADB 指令，請在電腦終端機執行", Toast.LENGTH_LONG).show()
+    }
+
     private fun copyRebootCommand() {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Root reboot command", "su -c reboot"))
@@ -228,6 +292,12 @@ class MainActivity : Activity() {
             statusText.text = "目前未啟用排程"
             return
         }
+        if (config.rebootMethod == RebootMethod.DEVICE_OWNER &&
+            !DeviceOwnerRebootRunner.isDeviceOwner(this)
+        ) {
+            statusText.text = "Device Owner 尚未啟用。排程設定已儲存，但目前無法執行免 Root 重開機。請先執行上方的 ADB 啟用指令。"
+            return
+        }
         if (config.mode == SchedulerMode.EXACT && !hasExactAlarmAccess()) {
             statusText.text = "尚未授予「鬧鐘與提醒」特殊存取權"
             return
@@ -235,7 +305,7 @@ class MainActivity : Activity() {
         val next = ScheduleStore.nextRunAt(this)
         val nextText = if (next > 0L) DateFormat.getDateTimeInstance().format(Date(next)) else "尚未建立"
         val detail = ScheduleStore.status(this)
-        statusText.text = "下一次：$nextText\n方式：${config.mode.title}\n$detail"
+        statusText.text = "下一次：$nextText\n重開機權限：${config.rebootMethod.title}\n排程方式：${config.mode.title}\n$detail"
     }
 
     private fun hasExactAlarmAccess(): Boolean {

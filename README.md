@@ -1,7 +1,9 @@
 # Scheduled Reboot
 
-A minimal Android app for scheduling automatic reboots on rooted devices.
+A minimal Android app for scheduling automatic reboots.
 
-The app uses Android's AlarmManager or WorkManager for scheduling and invokes the root manager through `su -c reboot` when the scheduled work runs.
+Choose the reboot execution method independently from the scheduling strategy:
+- **Root**: runs `su -c reboot` through the installed root manager.
+- **Device Owner**: uses Android's `DevicePolicyManager.reboot()` API without root. It must be provisioned once through ADB.
 
-See [docs/SCHEDULING.md](docs/SCHEDULING.md) for the timing guarantees and [docs/RELEASE_SIGNING.md](docs/RELEASE_SIGNING.md) for stable APK signing and Obtainium updates.
+The schedule can use Exact Alarm, Inexact Alarm, or WorkManager. See [docs/SCHEDULING.md](docs/SCHEDULING.md) for their timing behavior and [docs/DEVICE_OWNER.md](docs/DEVICE_OWNER.md) for Device Owner setup and limitations. See [docs/RELEASE_SIGNING.md](docs/RELEASE_SIGNING.md) for stable APK signing and Obtainium updates.

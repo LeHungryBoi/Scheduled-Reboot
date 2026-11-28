@@ -2,7 +2,11 @@
 
 ## Overview
 
-Scheduled Reboot is a small Kotlin Android application for rooted devices. Users select weekly reboot days, a local wall-clock time, and one of three scheduling strategies. At the scheduled time, the app asks the installed root manager to execute the fixed command `reboot` through `su -c`.
+Scheduled Reboot is a small Kotlin Android application for scheduling recurring device reboots. Users select weekly reboot days, a local wall-clock time, a scheduling strategy, and a reboot execution method.
+
+Scheduling and reboot authorization are separate concerns:
+- **Scheduling** uses AlarmManager Exact Alarm, AlarmManager Inexact Alarm, or WorkManager.
+- **Execution** uses either the root manager through the fixed command `su -c reboot`, or Android's Device Owner-only `DevicePolicyManager.reboot()` API.
 
 The app does not request the signature-level Android `REBOOT` permission and does not attempt to bypass Android's permission model.
 
@@ -11,23 +15,24 @@ The app does not request the signature-level Android `REBOOT` permission and doe
 ```text
 app/src/main/java/dev/lehungryboi/scheduledreboot/
 ├── data/       # Persisted schedule and one-shot execution state
-├── model/      # Schedule configuration and scheduler modes
-├── receiver/   # Alarm delivery and system maintenance events
-├── root/       # Isolated su process adapter
+├── model/      # Schedule configuration, scheduler modes, reboot methods
+├── receiver/   # Alarm delivery, device-admin component, system maintenance
+├── root/       # Root and Device Owner reboot adapters
 ├── schedule/   # Next-run calculation, scheduler adapters, execution coordinator
-├── ui/         # Native view UI and permission explanation
+├── ui/         # Native view UI and setup guidance
 └── worker/     # Deferrable WorkManager path
 ```
 
 ## Core components
 
-- **ScheduleConfig** represents the enabled flag, local hour/minute, selected weekdays, and scheduler mode.
+- **ScheduleConfig** represents the enabled flag, local hour/minute, selected weekdays, scheduler mode, and reboot method.
 - **ScheduleStore** persists configuration, next trigger timestamp, last claimed trigger, and a user-visible status string.
 - **NextRunCalculator** is deterministic and independent of Android framework classes.
-- **RebootScheduler** installs one future trigger using the selected API. Alarm modes use one-shot `RTC_WAKEUP` PendingIntents; WorkManager uses a one-time delayed worker.
+- **RebootScheduler** installs one future trigger using the selected scheduler API. Alarm modes use one-shot `RTC_WAKEUP` PendingIntents; WorkManager uses a one-time delayed worker.
 - **RebootAlarmReceiver** and **RebootWorker** forward to **RebootCoordinator**.
-- **RebootCoordinator** atomically claims the due timestamp, schedules the next weekly occurrence, then invokes the fixed root reboot command.
+- **RebootCoordinator** atomically claims the due timestamp, schedules the next weekly occurrence, then invokes the selected reboot adapter.
 - **RootCommandRunner** is the only module allowed to create a `su` process.
+- **DeviceOwnerRebootRunner** verifies that this package is the active Device Owner before calling `DevicePolicyManager.reboot()`.
 
 ## Data and control flow
 
@@ -35,7 +40,7 @@ app/src/main/java/dev/lehungryboi/scheduledreboot/
 2. Saving cancels the previous alarm/work, stores configuration, calculates the next local occurrence, and schedules it.
 3. An alarm or worker passes its scheduled timestamp to RebootCoordinator.
 4. The coordinator verifies that the timestamp is current and has not already run. It records the claim before doing anything destructive.
-5. The next weekly occurrence is installed, then RootCommandRunner invokes `su -c reboot`.
+5. The next weekly occurrence is installed, then the selected reboot adapter is invoked.
 6. Device boot and clock-related broadcasts rebuild the next trigger from persisted configuration.
 
 ## Lifecycle and persistence
@@ -46,6 +51,8 @@ The schedule uses local wall-clock time and weekday selection. A timezone change
 
 ## Safety and failure behavior
 
-The app never repeats a reboot request for the same scheduled timestamp. A trigger is claimed before root execution. If root is unavailable, denied, times out, or returns a failure code, the app records a status and leaves the next occurrence scheduled. A successful reboot is followed by the boot recovery path.
+The app never repeats a reboot request for the same scheduled timestamp. A trigger is claimed before reboot execution. If Root is denied or unavailable, or if Device Owner status is missing or Android rejects the Device Owner reboot call, the app records a status and leaves the next occurrence scheduled. A successful reboot is followed by the boot recovery path.
 
-The root operation may behave differently across Magisk, KernelSU, APatch, vendor ROMs, and power-management policies. Physical-device validation is required.
+Device Owner provisioning is a separate, user-initiated ADB setup process and can restrict normal uninstall/deactivation. See [docs/DEVICE_OWNER.md](docs/DEVICE_OWNER.md) before enabling it.
+
+The root operation may behave differently across Magisk, KernelSU, APatch, vendor ROMs, and power-management policies. The Device Owner API is also subject to Android's device-policy enforcement. Physical-device validation is required.

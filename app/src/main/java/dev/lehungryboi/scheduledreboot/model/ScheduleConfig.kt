@@ -27,11 +27,34 @@ enum class SchedulerMode(
     }
 }
 
+enum class RebootMethod(
+    val storageValue: String,
+    val title: String,
+    val description: String
+) {
+    ROOT(
+        "root",
+        "Root（su）",
+        "透過 Root 管理器執行 su -c reboot。需要先在 Magisk、KernelSU 或 APatch 授權。"
+    ),
+    DEVICE_OWNER(
+        "device_owner",
+        "Device Owner（免 Root）",
+        "透過 Android DevicePolicyManager.reboot() 重開機。需要先用 ADB 將本 App 設為 Device Owner；不需要 Root，也不會在每次重開機時跳授權視窗。"
+    );
+
+    companion object {
+        fun fromStorage(value: String?): RebootMethod =
+            entries.firstOrNull { it.storageValue == value } ?: ROOT
+    }
+}
+
 data class ScheduleConfig(
     val enabled: Boolean = false,
     val hour: Int = 4,
     val minute: Int = 0,
     /** java.time.DayOfWeek values: Monday=1 through Sunday=7. */
     val weekdays: Set<Int> = (1..7).toSet(),
-    val mode: SchedulerMode = SchedulerMode.EXACT
+    val mode: SchedulerMode = SchedulerMode.EXACT,
+    val rebootMethod: RebootMethod = RebootMethod.ROOT
 )

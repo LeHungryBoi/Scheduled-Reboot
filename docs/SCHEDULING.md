@@ -1,6 +1,22 @@
 # Scheduling behavior
 
-The app stores a weekly local-time schedule and installs one future trigger at a time. It does not use repeating AlarmManager alarms. After a trigger is claimed, the next weekly occurrence is calculated and installed before the root reboot command is issued.
+The app stores a weekly local-time schedule and installs one future trigger at a time. It does not use repeating AlarmManager alarms. After a trigger is claimed, the next weekly occurrence is calculated and installed before the reboot request is issued.
+
+## Reboot execution method
+
+Choose the privilege source independently from the scheduler:
+
+### Root
+
+The app invokes the fixed command `su -c reboot` using a process argument array. The installed root manager handles the authorization prompt. Use **Test Root Authorization** before relying on a schedule; grant the request in Magisk, KernelSU, APatch, or the root manager installed on the device.
+
+The manual command shown in the app is `su -c reboot` and does not include `adb shell`. It is only a fallback for a terminal emulator; normal scheduled operation does not require a terminal.
+
+### Device Owner (no root)
+
+The app uses `DevicePolicyManager.reboot()`, which Android permits for the active Device Owner app. This requires a one-time ADB provisioning step and has device-management lifecycle implications. See [DEVICE_OWNER.md](DEVICE_OWNER.md) before enabling it.
+
+The app does not silently fall back to Root if Device Owner is not active. That avoids unexpected Root authorization prompts and makes the selected execution method explicit.
 
 ## Exact Alarm
 
@@ -30,20 +46,14 @@ Uses a one-time delayed WorkManager request, then schedules the next weekly occu
 
 Android's PeriodicWorkRequest has a 15-minute minimum interval and is itself inexact. This app uses a one-time request for the next selected date instead of misrepresenting periodic work as a clock.
 
-## Root execution
-
-The app invokes the fixed command `su -c reboot` using a process argument array. The installed root manager handles the authorization prompt. Use **Test Root Authorization** before relying on a schedule; grant the request in Magisk, KernelSU, APatch, or the root manager installed on the device.
-
-The manual command shown in the app is `su -c reboot` and does not include `adb shell`. It is only a fallback for a terminal emulator; normal scheduled operation does not require a terminal.
-
 ## Recovery and duplicate protection
 
 - AlarmManager alarms are rebuilt after `BOOT_COMPLETED`.
 - The app rebuilds after app replacement, system time changes, timezone changes, and exact-alarm permission grants.
-- Each trigger carries its expected timestamp. ScheduleStore atomically claims the current timestamp before invoking root, preventing duplicate receiver/worker delivery from issuing the same reboot twice.
-- The next occurrence is installed before the reboot command. If root execution fails, the next weekly occurrence remains scheduled.
+- Each trigger carries its expected timestamp. ScheduleStore atomically claims the current timestamp before invoking reboot, preventing duplicate receiver/worker delivery from issuing the same reboot twice.
+- The next occurrence is installed before the reboot request. If reboot execution fails, the next weekly occurrence remains scheduled.
 - A successful reboot is followed by the normal boot recovery path.
 
 ## Known platform constraints
 
-Android vendors may apply additional background restrictions. Root manager behavior and reboot command availability vary by ROM. The app cannot guarantee that a rooted device will reboot at the exact time on every vendor build. Validate the chosen mode on the target device.
+Android vendors may apply additional background restrictions. Root manager behavior, Device Owner provisioning support, and reboot behavior vary by OS build. The app cannot guarantee that a device will reboot at the exact time on every vendor build. Validate the chosen mode on the target device.
