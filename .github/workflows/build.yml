@@ -65,7 +65,7 @@ jobs:
           echo "KEYSTORE_PATH=$RUNNER_TEMP/scheduled-reboot-signing/release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        if: github.ref_name == github.event.repository.default_branch && true
+        if: github.ref_name == github.event.repository.default_branch
         env:
           ANDROID_KEYSTORE_PASSWORD: scheduled-reboot-test
           ANDROID_KEY_ALIAS: scheduled-reboot-test
@@ -73,14 +73,14 @@ jobs:
         run: gradle assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
       - name: Verify release APK signature
-        if: github.ref_name == github.event.repository.default_branch && true
+        if: github.ref_name == github.event.repository.default_branch
         run: |
           apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$apk"
           apksigner verify --verbose "$apk"
 
       - name: Publish signed GitHub Release
-        if: github.ref_name == github.event.repository.default_branch && true
+        if: github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -104,11 +104,3 @@ jobs:
             echo "[Download $asset_name](https://github.com/$GH_REPO/releases/download/$release_tag/$asset_name)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Explain missing signing configuration
-        if: github.ref_name == github.event.repository.default_branch && false
-        run: |
-          {
-            echo "## Release not published"
-            echo
-            echo "A signed release APK is published from the default branch using the repository's public test key."
-          } >> "$GITHUB_STEP_SUMMARY"
