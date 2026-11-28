@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var enabledSwitch: Switch
     private lateinit var timePicker: TimePicker
     private lateinit var modeGroup: RadioGroup
+    private lateinit var modeDescriptionText: TextView
     private lateinit var dayChecks: Map<Int, CheckBox>
     private lateinit var statusText: TextView
     private val rootExecutor = Executors.newSingleThreadExecutor()
@@ -108,7 +109,6 @@ class MainActivity : Activity() {
         dayChecks = checks
 
         addSectionTitle(content, "排程方式")
-        val modeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         modeGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         SchedulerMode.entries.forEach { mode ->
             val radio = RadioButton(this).apply {
@@ -118,15 +118,13 @@ class MainActivity : Activity() {
                 setPadding(0, dp(6), 0, dp(2))
             }
             modeGroup.addView(radio, matchWrap())
-            val description = TextView(this).apply {
-                text = mode.description
-                textSize = 13f
-                setPadding(dp(34), 0, 0, dp(8))
-            }
-            modeSection.addView(description, matchWrap())
         }
-        modeSection.addView(modeGroup, 0, matchWrap())
-        content.addView(modeSection, matchWrap())
+        content.addView(modeGroup, matchWrap())
+        modeDescriptionText = addText(content, "", 13f)
+        modeGroup.setOnCheckedChangeListener { _, checkedId ->
+            val selected = radioIds.entries.firstOrNull { it.value == checkedId }?.key
+            modeDescriptionText.text = selected?.description.orEmpty()
+        }
 
         addSectionTitle(content, "狀態")
         statusText = addText(content, "尚未排程", 14f)
@@ -160,6 +158,7 @@ class MainActivity : Activity() {
         timePicker.minute = config.minute
         dayChecks.forEach { (day, check) -> check.isChecked = day in config.weekdays }
         modeGroup.check(radioIds.getValue(config.mode))
+        modeDescriptionText.text = config.mode.description
         refreshStatus()
     }
 
