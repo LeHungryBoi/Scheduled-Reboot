@@ -18,6 +18,7 @@ android {
         versionCode = configuredVersionCode
         versionName = configuredVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["testOnly"] = "false"
     }
 
     signingConfigs {
@@ -43,6 +44,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        create("recovery") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ""
+            versionNameSuffix = "-recovery"
+            manifestPlaceholders["testOnly"] = "true"
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
