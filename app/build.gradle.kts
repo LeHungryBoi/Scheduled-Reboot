@@ -6,6 +6,19 @@ val configuredVersionCode = providers.gradleProperty("appVersionCode").orNull?.t
 val configuredVersionName = providers.gradleProperty("appVersionName").orNull ?: "1.0.0"
 val releaseKeyPath = providers.gradleProperty("KEYSTORE_PATH").orNull
     ?: providers.environmentVariable("KEYSTORE_PATH").orNull
+    ?: providers.gradleProperty("VOLTCHIME_KEYSTORE_PATH").orNull
+    ?: providers.environmentVariable("VOLTCHIME_KEYSTORE_PATH").orNull
+val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?: providers.gradleProperty("VOLTCHIME_STORE_PASSWORD").orNull
+    ?: System.getenv("VOLTCHIME_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    ?: providers.gradleProperty("VOLTCHIME_KEY_ALIAS").orNull
+    ?: System.getenv("VOLTCHIME_KEY_ALIAS")
+    ?: "upload"
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    ?: providers.gradleProperty("VOLTCHIME_KEY_PASSWORD").orNull
+    ?: System.getenv("VOLTCHIME_KEY_PASSWORD")
+    ?: releaseStorePassword
 
 android {
     namespace = "dev.lehungryboi.scheduledreboot"
@@ -25,9 +38,9 @@ android {
         create("release") {
             if (!releaseKeyPath.isNullOrBlank()) {
                 storeFile = file(releaseKeyPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "scheduled-reboot-test"
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "scheduled-reboot-test"
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "scheduled-reboot-test"
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }

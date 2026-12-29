@@ -1,16 +1,15 @@
 # Release signing and Obtainium
 
-This repository currently uses a **public, disposable test signing key** so releases can be installed through Obtainium without configuring GitHub Actions secrets.
+Release builds are signed with the shared VoltChime release key. The keystore and passwords are **not** stored in this repository; CI reads them from GitHub Actions repository secrets:
 
-- Keystore: `signing/scheduled-reboot-test.jks`
-- Alias: `scheduled-reboot-test`
-- Store/key password: `scheduled-reboot-test`
-- Certificate SHA-256: `AD:93:A6:8D:CF:5E:95:A3:62:3A:30:85:B4:3E:18:35:CF:DC:0E:D6:EC:62:6B:C9:C9:1E:FD:01:1B:D1:32:7F`
+- `VOLTCHIME_KEYSTORE_BASE64` — base64-encoded keystore (`voltchime-release.jks`)
+- `VOLTCHIME_STORE_PASSWORD` — keystore password
+- `VOLTCHIME_KEY_PASSWORD` — key password
+- Alias: `upload`
+- Certificate SHA-256: `CA:12:8A:1C:74:AF:81:7A:B9:07:66:30:92:7A:FF:A4:97:F7:09:AC:75:9F:1F:D3:BA:4E:82:7A:88:68:A1:3A`
 
-The private key is intentionally committed to this public repository. Anyone can extract it and sign an APK that appears to come from this test build. Do not use this signing identity for an app that protects sensitive data or for a production Play Store release.
+Local release builds can use the same values from `~/.gradle/gradle.properties` (`VOLTCHIME_KEYSTORE_PATH`, `VOLTCHIME_STORE_PASSWORD`, `VOLTCHIME_KEY_PASSWORD`, optional `VOLTCHIME_KEY_ALIAS`, default `upload`).
 
-**Important:** Keep this exact keystore unchanged. Android requires updates to use the same signing certificate. If the key is replaced, Obtainium cannot update the existing installation; uninstalling and reinstalling will be required.
+The default-branch GitHub Actions workflow decodes the keystore, builds the release and Device Owner recovery APKs, verifies the signer SHA-256 fingerprint with `apksigner`, and publishes a signed GitHub Release automatically. Version codes increase with the GitHub Actions run number.
 
-The default-branch GitHub Actions workflow builds and publishes a signed APK release automatically. Version codes increase with the GitHub Actions run number.
-
-For a future production release, replace this arrangement with a private keystore and GitHub Actions secrets before distributing a production app.
+Earlier releases used a committed public test key (`signing/scheduled-reboot-test.jks`, now removed). The certificate changed to the VoltChime key, so Android will reject an in-place update over an installation signed with that old test key unless the installer bypasses signature checks (for example a rooted device with core-patch style signature bypass). Otherwise uninstall the old build once before installing the new one; updates from the new release onward keep the same VoltChime key.
