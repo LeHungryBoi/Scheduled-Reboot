@@ -6,6 +6,8 @@ Choose the reboot execution method independently from the scheduling strategy:
 - **Root**: runs `su -c reboot` through the installed root manager.
 - **Device Owner**: uses Android's `DevicePolicyManager.reboot()` API without root. It must be provisioned once through ADB.
 
+When the scheduled time arrives while the phone is being used (screen on), the reboot is postponed by a configurable number of minutes (default 15, range 1–180) instead of rebooting. Postponed retries are never scheduled at or after 06:00, so continuous night-time use skips the reboot until the next scheduled day.
+
 The schedule can use Exact Alarm, Inexact Alarm, or WorkManager. See [docs/SCHEDULING.md](docs/SCHEDULING.md) for their timing behavior, [docs/DEVICE_OWNER.md](docs/DEVICE_OWNER.md) for Device Owner setup and recovery, and [docs/RELEASE_SIGNING.md](docs/RELEASE_SIGNING.md) for stable APK signing and Obtainium updates.
 
 ## Device Owner removal and recovery

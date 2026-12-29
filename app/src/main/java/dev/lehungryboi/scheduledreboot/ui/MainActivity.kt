@@ -11,9 +11,11 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.text.InputType
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -27,6 +29,7 @@ import dev.lehungryboi.scheduledreboot.model.ScheduleConfig
 import dev.lehungryboi.scheduledreboot.model.SchedulerMode
 import dev.lehungryboi.scheduledreboot.root.DeviceOwnerRebootRunner
 import dev.lehungryboi.scheduledreboot.root.RootCommandRunner
+import dev.lehungryboi.scheduledreboot.schedule.PostponeCalculator
 import dev.lehungryboi.scheduledreboot.schedule.RebootScheduler
 import dev.lehungryboi.scheduledreboot.schedule.ScheduleResult
 import java.text.DateFormat
@@ -36,6 +39,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var enabledSwitch: Switch
     private lateinit var timePicker: TimePicker
+    private lateinit var postponeMinutesInput: EditText
     private lateinit var rebootMethodGroup: RadioGroup
     private lateinit var rebootMethodDescriptionText: TextView
     private lateinit var modeGroup: RadioGroup
@@ -92,6 +96,20 @@ class MainActivity : Activity() {
         addSectionTitle(content, "重開機時間")
         timePicker = TimePicker(this).apply { setIs24HourView(true) }
         content.addView(timePicker, matchWrap())
+
+        addSectionTitle(content, "使用中延後重開機")
+        postponeMinutesInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 16f
+            hint = "分鐘（${PostponeCalculator.MIN_POSTPONE_MINUTES}–${PostponeCalculator.MAX_POSTPONE_MINUTES}）"
+            setSingleLine()
+        }
+        content.addView(postponeMinutesInput, matchWrap())
+        addText(
+            content,
+            "到重開機時間時，如果手機正在使用中（螢幕亮著），不會重開機，而是延後上面設定的分鐘數再試。重試時間必須早於早上 06:00；若下一次重試會到 06:00 或之後，就略過這次重開機，直到下一個排定的日期。",
+            12f
+        )
 
         addSectionTitle(content, "星期")
         val dayNames = listOf(
@@ -212,6 +230,7 @@ class MainActivity : Activity() {
         enabledSwitch.isChecked = config.enabled
         timePicker.hour = config.hour
         timePicker.minute = config.minute
+        postponeMinutesInput.setText(config.postponeMinutes.toString())
         dayChecks.forEach { (day, check) -> check.isChecked = day in config.weekdays }
         rebootMethodGroup.check(rebootMethodRadioIds.getValue(config.rebootMethod))
         rebootMethodDescriptionText.text = config.rebootMethod.description
@@ -233,6 +252,17 @@ class MainActivity : Activity() {
         val selectedRebootMethod = rebootMethodRadioIds.entries.firstOrNull { (_, id) ->
             id == rebootMethodGroup.checkedRadioButtonId
         }?.key ?: RebootMethod.ROOT
+        val postponeMinutes = postponeMinutesInput.text.toString().trim().toIntOrNull()
+        if (postponeMinutes == null ||
+            postponeMinutes !in PostponeCalculator.MIN_POSTPONE_MINUTES..PostponeCalculator.MAX_POSTPONE_MINUTES
+        ) {
+            Toast.makeText(
+                this,
+                "延後分鐘需在 ${PostponeCalculator.MIN_POSTPONE_MINUTES}–${PostponeCalculator.MAX_POSTPONE_MINUTES} 之間",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
 
         val config = ScheduleConfig(
             enabled = enabledSwitch.isChecked,
@@ -240,7 +270,8 @@ class MainActivity : Activity() {
             minute = timePicker.minute,
             weekdays = selectedDays,
             mode = selectedMode,
-            rebootMethod = selectedRebootMethod
+            rebootMethod = selectedRebootMethod,
+            postponeMinutes = postponeMinutes
         )
         ScheduleStore.save(this, config)
 
@@ -477,7 +508,7 @@ class MainActivity : Activity() {
         val next = ScheduleStore.nextRunAt(this)
         val nextText = if (next > 0L) DateFormat.getDateTimeInstance().format(Date(next)) else "尚未建立"
         val detail = ScheduleStore.status(this)
-        statusText.text = "下一次：$nextText\n重開機權限：${config.rebootMethod.title}\n排程方式：${config.mode.title}\n$detail"
+        statusText.text = "下一次：$nextText\n重開機權限：${config.rebootMethod.title}\n排程方式：${config.mode.title}\n使用中延後：${config.postponeMinutes} 分鐘\n$detail"
     }
 
     private fun hasExactAlarmAccess(): Boolean {

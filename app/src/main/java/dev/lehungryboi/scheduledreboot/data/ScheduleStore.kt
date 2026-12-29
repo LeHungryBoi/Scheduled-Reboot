@@ -4,6 +4,7 @@ import android.content.Context
 import dev.lehungryboi.scheduledreboot.model.RebootMethod
 import dev.lehungryboi.scheduledreboot.model.ScheduleConfig
 import dev.lehungryboi.scheduledreboot.model.SchedulerMode
+import dev.lehungryboi.scheduledreboot.schedule.PostponeCalculator
 
 object ScheduleStore {
     private const val PREFS = "scheduled_reboot"
@@ -13,6 +14,7 @@ object ScheduleStore {
     private const val KEY_WEEKDAYS = "weekdays"
     private const val KEY_MODE = "mode"
     private const val KEY_REBOOT_METHOD = "reboot_method"
+    private const val KEY_POSTPONE_MINUTES = "postpone_minutes"
     private const val KEY_NEXT_RUN = "next_run_at"
     private const val KEY_LAST_RUN = "last_claimed_run_at"
     private const val KEY_STATUS = "status"
@@ -32,7 +34,10 @@ object ScheduleStore {
             minute = p.getInt(KEY_MINUTE, 0).coerceIn(0, 59),
             weekdays = days,
             mode = SchedulerMode.fromStorage(p.getString(KEY_MODE, null)),
-            rebootMethod = RebootMethod.fromStorage(p.getString(KEY_REBOOT_METHOD, null))
+            rebootMethod = RebootMethod.fromStorage(p.getString(KEY_REBOOT_METHOD, null)),
+            postponeMinutes = PostponeCalculator.clampMinutes(
+                p.getInt(KEY_POSTPONE_MINUTES, PostponeCalculator.DEFAULT_POSTPONE_MINUTES)
+            )
         )
     }
 
@@ -48,6 +53,7 @@ object ScheduleStore {
             .putInt(KEY_WEEKDAYS, mask)
             .putString(KEY_MODE, config.mode.storageValue)
             .putString(KEY_REBOOT_METHOD, config.rebootMethod.storageValue)
+            .putInt(KEY_POSTPONE_MINUTES, PostponeCalculator.clampMinutes(config.postponeMinutes))
             .apply()
     }
 

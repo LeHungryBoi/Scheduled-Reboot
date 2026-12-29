@@ -25,12 +25,14 @@ app/src/main/java/dev/lehungryboi/scheduledreboot/
 
 ## Core components
 
-- **ScheduleConfig** represents the enabled flag, local hour/minute, selected weekdays, scheduler mode, and reboot method.
-- **ScheduleStore** persists configuration, next trigger timestamp, last claimed trigger, and a user-visible status string.
+- **ScheduleConfig** represents the enabled flag, local hour/minute, selected weekdays, scheduler mode, reboot method, and the in-use postpone minutes (default 15, range 1–180).
+- **ScheduleStore** persists configuration (including postpone minutes), next trigger timestamp, last claimed trigger, and a user-visible status string.
 - **NextRunCalculator** is deterministic and independent of Android framework classes.
-- **RebootScheduler** installs one future trigger using the selected scheduler API. Alarm modes use one-shot `RTC_WAKEUP` PendingIntents; WorkManager uses a one-time delayed worker.
+- **PostponeCalculator** holds the deterministic in-use postponement rules (retry time and the 06:00 cutoff) and is also framework-free.
+- **UserActivityChecker** reports whether the device is interactive.
+- **RebootScheduler** installs one future trigger using the selected scheduler API, both for regular weekly runs and for postponed retries. Alarm modes use one-shot `RTC_WAKEUP` PendingIntents; WorkManager uses a one-time delayed worker.
 - **RebootAlarmReceiver** and **RebootWorker** forward to **RebootCoordinator**.
-- **RebootCoordinator** atomically claims the due timestamp, schedules the next weekly occurrence, then invokes the selected reboot adapter.
+- **RebootCoordinator** atomically claims the due timestamp. If the device is in use it schedules a postponed retry (or skips to the next weekly occurrence when the retry would reach the 06:00 cutoff); otherwise it schedules the next weekly occurrence and invokes the selected reboot adapter.
 - **RootCommandRunner** is the only module allowed to create a `su` process.
 - **DeviceOwnerRebootRunner** verifies that this package is the active Device Owner before calling `DevicePolicyManager.reboot()`.
 
@@ -40,8 +42,9 @@ app/src/main/java/dev/lehungryboi/scheduledreboot/
 2. Saving cancels the previous alarm/work, stores configuration, calculates the next local occurrence, and schedules it.
 3. An alarm or worker passes its scheduled timestamp to RebootCoordinator.
 4. The coordinator verifies that the timestamp is current and has not already run. It records the claim before doing anything destructive.
-5. The next weekly occurrence is installed, then the selected reboot adapter is invoked.
-6. Device boot and clock-related broadcasts rebuild the next trigger from persisted configuration.
+5. If the screen is on (user active), the coordinator installs a retry at `now + postponeMinutes` when that retry stays strictly before the trigger's 06:00 cutoff; otherwise it skips the reboot and installs the next regular occurrence. No reboot command is issued.
+6. When the device is idle, the next weekly occurrence is installed, then the selected reboot adapter is invoked.
+7. Device boot and clock-related broadcasts rebuild the next trigger from persisted configuration.
 
 ## Lifecycle and persistence
 

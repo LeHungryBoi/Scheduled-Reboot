@@ -1,5 +1,7 @@
 package dev.lehungryboi.scheduledreboot.model
 
+import dev.lehungryboi.scheduledreboot.schedule.PostponeCalculator
+
 enum class SchedulerMode(
     val storageValue: String,
     val title: String,
@@ -56,5 +58,7 @@ data class ScheduleConfig(
     /** java.time.DayOfWeek values: Monday=1 through Sunday=7. */
     val weekdays: Set<Int> = (1..7).toSet(),
     val mode: SchedulerMode = SchedulerMode.EXACT,
-    val rebootMethod: RebootMethod = RebootMethod.ROOT
+    val rebootMethod: RebootMethod = RebootMethod.ROOT,
+    /** Minutes to postpone the reboot when the device is in use. */
+    val postponeMinutes: Int = PostponeCalculator.DEFAULT_POSTPONE_MINUTES
 )

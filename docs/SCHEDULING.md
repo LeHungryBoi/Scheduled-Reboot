@@ -46,6 +46,16 @@ Uses a one-time delayed WorkManager request, then schedules the next weekly occu
 
 Android's PeriodicWorkRequest has a 15-minute minimum interval and is itself inexact. This app uses a one-time request for the next selected date instead of misrepresenting periodic work as a clock.
 
+## In-use postponement and 06:00 cutoff
+
+When a trigger fires, the coordinator first checks whether the device is interactive (`PowerManager.isInteractive`). If the screen is on, the reboot is not executed:
+
+- The trigger is still claimed so duplicate delivery cannot reboot later.
+- A new one-shot retry is scheduled for `now + 延後分鐘` using the same scheduler mode (Exact Alarm, Inexact Alarm, or WorkManager).
+- Postpone minutes are configurable in the app (1–180, default 15) and stored with the schedule.
+- The retry must fall strictly before the 06:00 boundary for that trigger: 06:00 on the same day for triggers at or before 06:00, or 06:00 the following day for later triggers.
+- If the next retry would land at or after that cutoff, no retry is scheduled; the app records that the reboot was skipped and continues with the next regular weekly occurrence. Continuous all-night use therefore produces no reboot at all.
+
 ## Recovery and duplicate protection
 
 - AlarmManager alarms are rebuilt after `BOOT_COMPLETED`.

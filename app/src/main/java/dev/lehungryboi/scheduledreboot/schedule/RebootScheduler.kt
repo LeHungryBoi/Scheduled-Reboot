@@ -46,6 +46,19 @@ object RebootScheduler {
         return scheduleNext(context, config)
     }
 
+    /** Schedules a deferred retry for the same trigger chain while the device is in use. */
+    fun scheduleRetryAt(
+        context: Context,
+        config: ScheduleConfig,
+        retryAt: Long
+    ): ScheduleResult {
+        if (!config.enabled) {
+            ScheduleStore.clearNextRun(context)
+            return ScheduleResult.DISABLED
+        }
+        return installTrigger(context, config, retryAt)
+    }
+
     /** Used after a completed trigger. Does not cancel the worker currently executing. */
     fun scheduleNext(context: Context, config: ScheduleConfig = ScheduleStore.load(context)): ScheduleResult {
         if (!config.enabled) {
@@ -62,7 +75,11 @@ object RebootScheduler {
             ScheduleStore.clearNextRun(context)
             return ScheduleResult.NO_DAYS_SELECTED
         }
+        return installTrigger(context, config, nextAt)
+    }
 
+    private fun installTrigger(context: Context, config: ScheduleConfig, triggerAt: Long): ScheduleResult {
+        val nextAt = triggerAt
         if (config.mode == SchedulerMode.EXACT &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !alarmManager(context).canScheduleExactAlarms()
