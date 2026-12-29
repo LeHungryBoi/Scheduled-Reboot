@@ -29,11 +29,38 @@ jobs:
         with:
           gradle-version: '9.9.3'
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest
+      - name: Decode signing keystore
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          VOLTCHIME_KEYSTORE_BASE64: ${{ secrets.VOLTCHIME_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$VOLTCHIME_KEYSTORE_BASE64" ]; then
+            echo "::error::Missing secret VOLTCHIME_KEYSTORE_BASE64"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/scheduled-reboot-signing"
+          printf '%s' "$VOLTCHIME_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/scheduled-reboot-signing/release.jks"
+          chmod 600 "$RUNNER_TEMP/scheduled-reboot-signing/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/scheduled-reboot-signing/release.jks" >> "$GITHUB_ENV"
 
-      - name: Build debug APK
-        run: gradle assembleDebug -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+      # One Gradle invocation for tests and every APK variant: avoids paying
+      # JVM startup and configuration time once per task.
+      - name: Run unit tests and build APKs
+        env:
+          IS_DEFAULT_BRANCH: ${{ github.ref_name == github.event.repository.default_branch }}
+          RUN_NUMBER: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VOLTCHIME_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: upload
+          ANDROID_KEY_PASSWORD: ${{ secrets.VOLTCHIME_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tasks=(testDebugUnitTest assembleDebug)
+          if [[ "$IS_DEFAULT_BRANCH" == "true" ]]; then
+            tasks+=(assembleRelease assembleRecovery)
+          fi
+          gradle "${tasks[@]}" \
+            -PappVersionCode="$RUN_NUMBER" \
+            -PappVersionName="1.0.$RUN_NUMBER"
 
       - name: Upload debug APK artifact
         id: upload_debug_apk
@@ -56,36 +83,6 @@ jobs:
             echo
             echo "Artifact ID: $APK_ARTIFACT_ID"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Decode signing keystore
-        if: github.ref_name == github.event.repository.default_branch
-        env:
-          VOLTCHIME_KEYSTORE_BASE64: ${{ secrets.VOLTCHIME_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$VOLTCHIME_KEYSTORE_BASE64" ]; then
-            echo "::error::Missing secret VOLTCHIME_KEYSTORE_BASE64"
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/scheduled-reboot-signing"
-          printf '%s' "$VOLTCHIME_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/scheduled-reboot-signing/release.jks"
-          chmod 600 "$RUNNER_TEMP/scheduled-reboot-signing/release.jks"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/scheduled-reboot-signing/release.jks" >> "$GITHUB_ENV"
-
-      - name: Build signed release APK
-        if: github.ref_name == github.event.repository.default_branch
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VOLTCHIME_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: upload
-          ANDROID_KEY_PASSWORD: ${{ secrets.VOLTCHIME_KEY_PASSWORD }}
-        run: gradle assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
-
-      - name: Build signed Device Owner recovery APK
-        if: github.ref_name == github.event.repository.default_branch
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VOLTCHIME_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: upload
-          ANDROID_KEY_PASSWORD: ${{ secrets.VOLTCHIME_KEY_PASSWORD }}
-        run: gradle assembleRecovery -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
       - name: Verify release APK signature
         if: github.ref_name == github.event.repository.default_branch
@@ -141,4 +138,3 @@ jobs:
             echo
             echo "[Download Device Owner recovery APK](https://github.com/$GH_REPO/releases/download/$release_tag/$recovery_asset)"
           } >> "$GITHUB_STEP_SUMMARY"
-
